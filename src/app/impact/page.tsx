@@ -6,6 +6,9 @@ import { ImpactBanner } from "@/components/home/ImpactBanner";
 import { ImpactStoriesSection } from "@/components/home/ImpactStoriesSection";
 import { getVerifiedImpactMetrics, getFeaturedImpactStories } from "@/lib/data";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: "Impact & Evidence | Monitoring & Evaluation",
   description:

@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-  weight: ["300", "400", "500", "600", "700", "800"],
-});
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.startupjigawa.com";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  alternates: {
+    canonical: "/",
+  },
   title: {
     default: `${siteConfig.name} | Digital Innovation, Civic Technology & Entrepreneurship`,
     template: `%s | ${siteConfig.name}`,
@@ -51,7 +49,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} font-sans h-full antialiased`}>
+    <html lang="en" className="font-sans h-full antialiased">
       <body className="min-h-full flex flex-col bg-white text-slate-800">
         {children}
       </body>

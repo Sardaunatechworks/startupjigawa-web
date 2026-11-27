@@ -67,36 +67,44 @@ export default function AdminTeamPage() {
   const [formOrder, setFormOrder] = useState<number>(6);
   const [formPic, setFormPic] = useState<string>("");
 
-  // Real-time fetch from CMS store
-  React.useEffect(() => {
-    async function loadTeam() {
-      try {
-        const res = await fetch("/api/cms/team");
-        const json = await res.json();
-        if (json.success && json.data) {
-          setTeam(json.data);
-        }
-      } catch (err) {
-        console.error("Failed to load team:", err);
+  const mapTeam = (rows: Record<string, unknown>[]): TeamMember[] =>
+    rows.map((m) => ({
+      id: String(m.id),
+      name: String(m.name ?? ""),
+      role: String(m.role ?? ""),
+      department: m.department ? String(m.department) : undefined,
+      bio: String(m.bio ?? ""),
+      profilePic: m.profile_pic_url ? String(m.profile_pic_url) : m.profilePic ? String(m.profilePic) : null,
+      displayOrder: Number(m.display_order ?? m.displayOrder ?? 0),
+      initial: String(m.name || "S").charAt(0).toUpperCase(),
+    }));
+
+  const loadTeam = React.useCallback(async () => {
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      const json = await adminApi.list<Record<string, unknown>>("team");
+      if (json.data) {
+        setTeam(mapTeam(json.data));
       }
+    } catch (err) {
+      console.error("Failed to load team:", err);
     }
-    loadTeam();
   }, []);
 
-  const syncTeamToServer = async (newTeam: TeamMember[]) => {
-    setIsSaving(true);
-    try {
-      await fetch("/api/cms/team", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ team: newTeam }),
-      });
-    } catch (err) {
-      console.error("Failed to sync team to live website:", err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  React.useEffect(() => {
+    let cancelled = false;
+    import("@/lib/api-client")
+      .then(({ adminApi }) => adminApi.list<Record<string, unknown>>("team"))
+      .then((json) => {
+        if (!cancelled && json.data) {
+          setTeam(mapTeam(json.data));
+        }
+      })
+      .catch((err) => console.error("Failed to load team:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openNewModal = () => {
     setEditingMember(null);
@@ -123,48 +131,43 @@ export default function AdminTeamPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim() || !formRole.trim()) return;
-
-    let updatedTeam: TeamMember[];
-
-    if (editingMember) {
-      updatedTeam = team.map((item) =>
-        item.id === editingMember.id
-          ? {
-              ...item,
-              name: formName.trim(),
-              role: formRole.trim(),
-              department: formDepartment,
-              bio: formBio.trim(),
-              profilePic: formPic || null,
-              displayOrder: formOrder,
-              initial: formName.trim().charAt(0).toUpperCase(),
-            }
-          : item
-      );
-    } else {
-      const newMember: TeamMember = {
-        id: `tm-${Date.now()}`,
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      const payload = {
         name: formName.trim(),
         role: formRole.trim(),
         department: formDepartment,
         bio: formBio.trim(),
-        profilePic: formPic || null,
-        initial: formName.trim().charAt(0).toUpperCase(),
-        displayOrder: formOrder,
+        profile_pic_url: formPic || null,
+        display_order: formOrder,
       };
-      updatedTeam = [...team, newMember];
+      if (editingMember) {
+        await adminApi.update("team", editingMember.id, payload);
+      } else {
+        await adminApi.create("team", { ...payload, editorial_status: "DRAFT" });
+      }
+      setIsModalOpen(false);
+      await loadTeam();
+    } catch (err) {
+      console.error("Failed to save team member:", err);
+    } finally {
+      setIsSaving(false);
     }
-
-    setTeam(updatedTeam);
-    setIsModalOpen(false);
-    await syncTeamToServer(updatedTeam);
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("Remove this team profile from the organisation directory?")) {
-      const updatedTeam = team.filter((m) => m.id !== id);
-      setTeam(updatedTeam);
-      await syncTeamToServer(updatedTeam);
+    if (confirm("Archive this team profile?")) {
+      setIsSaving(true);
+      try {
+        const { adminApi } = await import("@/lib/api-client");
+        await adminApi.archive("team", id);
+        setTeam((prev) => prev.filter((m) => m.id !== id));
+      } catch (err) {
+        console.error("Failed to archive team member:", err);
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 

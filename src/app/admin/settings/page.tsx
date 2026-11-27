@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ImageUpload } from "@/components/ui/ImageUpload";
+import { adminApi } from "@/lib/api-client";
 
 export default function AdminSettingsPage() {
   const [rcNumber, setRcNumber] = useState("RC 7256149");
@@ -30,25 +31,26 @@ export default function AdminSettingsPage() {
   React.useEffect(() => {
     async function loadSettings() {
       try {
-        const res = await fetch("/api/cms/settings");
-        const data = await res.json();
-        if (data.success && data.settings) {
-          setOrgName(data.settings.orgName || "");
-          setRcNumber(data.settings.rcNumber || "");
-          setEmail(data.settings.email || "");
-          setPhone(data.settings.phone || "");
-          setAddress(data.settings.address || "");
-          setOperatingHours(data.settings.operatingHours || "");
-          setApplicationsEnabled(data.settings.applicationsEnabled ?? true);
-          setEmailAlerts(data.settings.emailAlerts ?? true);
-          setMaintenanceMode(data.settings.maintenanceMode ?? false);
+        const res = await adminApi.getSettings();
+        const org = (res.data?.organization as Record<string, unknown> | undefined) ?? undefined;
+        if (org) {
+          setOrgName(String(org.orgName || ""));
+          setRcNumber(String(org.rcNumber || ""));
+          setEmail(String(org.email || ""));
+          setPhone(String(org.phone || ""));
+          setAddress(String(org.address || ""));
+          setOperatingHours(String(org.operatingHours || ""));
+          setApplicationsEnabled(Boolean(org.applicationsEnabled ?? true));
+          setEmailAlerts(Boolean(org.emailAlerts ?? true));
+          setMaintenanceMode(Boolean(org.maintenanceMode ?? false));
 
-          if (data.settings.hero) {
-            setHeroTitle(data.settings.hero.title || "Building Practical Skills, Supporting Local Ideas, and Strengthening Communities in Jigawa");
-            setHeroDescription(data.settings.hero.description || "");
-            setHeroBackgroundImage(data.settings.hero.backgroundImage || "");
-            setHeroBackgroundOpacity(data.settings.hero.backgroundOpacity ?? 20);
-            setHeroEnableAnimation(data.settings.hero.enableAnimation ?? true);
+          const hero = org.hero as Record<string, unknown> | undefined;
+          if (hero) {
+            setHeroTitle(String(hero.title || "Building Practical Skills, Supporting Local Ideas, and Strengthening Communities in Jigawa"));
+            setHeroDescription(String(hero.description || ""));
+            setHeroBackgroundImage(String(hero.backgroundImage || ""));
+            setHeroBackgroundOpacity(Number(hero.backgroundOpacity ?? 20));
+            setHeroEnableAnimation(Boolean(hero.enableAnimation ?? true));
           }
         }
       } catch (err) {
@@ -64,32 +66,26 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/api/cms/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orgName,
-          rcNumber,
-          email,
-          phone,
-          address,
-          operatingHours,
-          applicationsEnabled,
-          emailAlerts,
-          maintenanceMode,
-          hero: {
-            title: heroTitle,
-            description: heroDescription,
-            backgroundImage: heroBackgroundImage,
-            backgroundOpacity: Number(heroBackgroundOpacity),
-            enableAnimation: heroEnableAnimation,
-          },
-        }),
+      await adminApi.updateSettings("organization", {
+        orgName,
+        rcNumber,
+        email,
+        phone,
+        address,
+        operatingHours,
+        applicationsEnabled,
+        emailAlerts,
+        maintenanceMode,
+        hero: {
+          title: heroTitle,
+          description: heroDescription,
+          backgroundImage: heroBackgroundImage,
+          backgroundOpacity: Number(heroBackgroundOpacity),
+          enableAnimation: heroEnableAnimation,
+        },
       });
-      if (res.ok) {
-        setIsSaved(true);
-        setTimeout(() => setIsSaved(false), 4000);
-      }
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 4000);
     } catch (err) {
       console.error("Failed to save settings:", err);
     } finally {

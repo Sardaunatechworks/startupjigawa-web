@@ -3,7 +3,21 @@
 import React, { useState } from "react";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
 import { Badge } from "@/components/ui/Badge";
-import { Mail, CheckCircle2, Clock, Trash2, Reply, Search } from "lucide-react";
+import { Mail, Trash2, Reply } from "lucide-react";
+import { adminApi } from "@/lib/api-client";
+
+interface InquiryRecord {
+  id: string;
+  sender: string;
+  org?: string;
+  email: string;
+  phone?: string;
+  type: string;
+  subject: string;
+  message: string;
+  date: string;
+  status: string;
+}
 
 interface AdminInquiriesPageProps {
   onOpenMobileMenu?: () => void;
@@ -13,17 +27,27 @@ export default function AdminInquiriesPage({
   onOpenMobileMenu,
 }: AdminInquiriesPageProps) {
   const [filterType, setFilterType] = useState("ALL");
-  const [selectedInquiry, setSelectedInquiry] = useState<any | null>(null);
-
-  const [inquiries, setInquiries] = useState<any[]>([]);
+  const [selectedInquiry, setSelectedInquiry] = useState<InquiryRecord | null>(null);
+  const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
 
   React.useEffect(() => {
     async function loadInquiries() {
       try {
-        const res = await fetch("/api/cms/inquiries");
-        const json = await res.json();
-        if (json.success && json.data) {
-          setInquiries(json.data);
+        const res = await adminApi.listInquiries();
+        if (res.data) {
+          const normalized: InquiryRecord[] = res.data.map((row) => ({
+            id: String(row.id),
+            sender: String(row.name ?? row.sender ?? ""),
+            org: row.organization ? String(row.organization) : row.org ? String(row.org) : undefined,
+            email: String(row.email ?? ""),
+            phone: row.phone ? String(row.phone) : undefined,
+            type: String(row.type ?? "GENERAL"),
+            subject: String(row.subject ?? ""),
+            message: String(row.message ?? ""),
+            date: String(row.created_at ?? row.date ?? ""),
+            status: String(row.status ?? "NEW"),
+          }));
+          setInquiries(normalized);
         }
       } catch (err) {
         console.error("Failed to load inquiries:", err);
@@ -32,44 +56,33 @@ export default function AdminInquiriesPage({
     loadInquiries();
   }, []);
 
-  const syncInquiriesToServer = async (newInquiries: any[]) => {
-    try {
-      await fetch("/api/cms/inquiries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inquiries: newInquiries }),
-      });
-    } catch (err) {
-      console.error("Failed to sync inquiries:", err);
-    }
-  };
-
   const handleToggleStatus = async (id: string) => {
-    const updated = inquiries.map((inq) => {
-      if (inq.id !== id) return inq;
-      return {
-        ...inq,
-        status: inq.status === "NEW" ? "REPLIED" : "NEW",
-      };
-    });
-    setInquiries(updated);
-    if (selectedInquiry && selectedInquiry.id === id) {
-      setSelectedInquiry((prev: any) => ({
-        ...prev,
-        status: prev.status === "NEW" ? "REPLIED" : "NEW",
-      }));
+    const target = inquiries.find((i) => i.id === id);
+    if (!target) return;
+    const nextStatus = target.status === "NEW" ? "REPLIED" : "NEW";
+    try {
+      await adminApi.updateInquiry(id, nextStatus);
+      const updated = inquiries.map((inq) => (inq.id === id ? { ...inq, status: nextStatus } : inq));
+      setInquiries(updated);
+      if (selectedInquiry && selectedInquiry.id === id) {
+        setSelectedInquiry((prev) => (prev ? { ...prev, status: nextStatus } : null));
+      }
+    } catch (err) {
+      console.error("Failed to update inquiry status:", err);
     }
-    await syncInquiriesToServer(updated);
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("Delete this inquiry from inbox?")) {
-      const updated = inquiries.filter((inq) => inq.id !== id);
-      setInquiries(updated);
-      if (selectedInquiry && selectedInquiry.id === id) {
-        setSelectedInquiry(null);
+    if (confirm("Archive this inquiry from inbox?")) {
+      try {
+        await adminApi.updateInquiry(id, "ARCHIVED");
+        setInquiries((prev) => prev.filter((inq) => inq.id !== id));
+        if (selectedInquiry && selectedInquiry.id === id) {
+          setSelectedInquiry(null);
+        }
+      } catch (err) {
+        console.error("Failed to archive inquiry:", err);
       }
-      await syncInquiriesToServer(updated);
     }
   };
 

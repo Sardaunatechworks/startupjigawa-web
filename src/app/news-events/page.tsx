@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { LatestNewsEvents } from "@/components/home/LatestNewsEvents";
 import { getLatestPosts, getUpcomingEvents } from "@/lib/data";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: "Newsroom, Press Statements & Events",
   description:

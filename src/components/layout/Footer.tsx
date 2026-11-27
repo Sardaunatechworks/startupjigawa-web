@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
 import { footerNavigation } from "@/config/navigation";
+import { publicApi } from "@/lib/api-client";
 
 export function Footer() {
   const [settings, setSettings] = useState({
@@ -13,24 +14,43 @@ export function Footer() {
     phone: siteConfig.contact.phone,
     orgName: siteConfig.legalName,
   });
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [newsletterState, setNewsletterState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [newsletterMsg, setNewsletterMsg] = useState("");
 
   useEffect(() => {
-    fetch("/api/cms/settings")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.settings) {
+    publicApi
+      .getSettings()
+      .then((res) => {
+        const org = (res.data?.organization as Record<string, string> | undefined) ?? undefined;
+        if (org) {
           setSettings((prev) => ({
             ...prev,
-            rcNumber: data.settings.rcNumber || prev.rcNumber,
-            address: data.settings.address || prev.address,
-            email: data.settings.email || prev.email,
-            phone: data.settings.phone || prev.phone,
-            orgName: data.settings.orgName || prev.orgName,
+            rcNumber: org.rcNumber || prev.rcNumber,
+            address: org.address || prev.address,
+            email: org.email || prev.email,
+            phone: org.phone || prev.phone,
+            orgName: org.orgName || prev.orgName,
           }));
         }
       })
       .catch(() => {});
   }, []);
+
+  const handleNewsletter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewsletterState("loading");
+    setNewsletterMsg("");
+    try {
+      await publicApi.subscribeNewsletter(newsletterEmail);
+      setNewsletterState("success");
+      setNewsletterMsg("Subscribed successfully.");
+      setNewsletterEmail("");
+    } catch (err) {
+      setNewsletterState("error");
+      setNewsletterMsg(err instanceof Error ? err.message : "Subscription failed.");
+    }
+  };
 
   return (
     <footer className="bg-[#0f172a] text-slate-300 text-sm">
@@ -49,25 +69,36 @@ export function Footer() {
             </p>
           </div>
           <form
-            action="/api/newsletter"
-            method="POST"
+            onSubmit={handleNewsletter}
             className="w-full md:w-auto flex-1 max-w-md"
           >
             <div className="flex flex-col sm:flex-row gap-2">
+              <label htmlFor="footer-newsletter-email" className="sr-only">
+                Email address
+              </label>
               <input
+                id="footer-newsletter-email"
                 type="email"
                 name="email"
                 required
+                value={newsletterEmail}
+                onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder="you@example.com"
                 className="px-4 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#265728] text-sm flex-1"
               />
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-lg bg-[#265728] hover:bg-[#1b411d] text-white font-semibold text-sm transition-colors whitespace-nowrap shadow-sm"
+                disabled={newsletterState === "loading"}
+                className="px-5 py-2.5 rounded-lg bg-[#265728] hover:bg-[#1b411d] disabled:opacity-60 text-white font-semibold text-sm transition-colors whitespace-nowrap shadow-sm"
               >
-                Subscribe
+                {newsletterState === "loading" ? "Subscribing..." : "Subscribe"}
               </button>
             </div>
+            {newsletterMsg && (
+              <p className={`text-xs mt-2 ${newsletterState === "success" ? "text-emerald-400" : "text-rose-400"}`}>
+                {newsletterMsg}
+              </p>
+            )}
             <p className="text-[11px] text-slate-400 mt-2">
               We respect your privacy. You can unsubscribe at any time.
             </p>

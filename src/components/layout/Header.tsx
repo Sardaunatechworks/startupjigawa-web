@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { mainNavigation } from "@/config/navigation";
-import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { MobileMenu } from "./MobileMenu";
@@ -15,9 +14,15 @@ interface HeaderProps {
 
 export function Header({ onOpenMobileMenu }: HeaderProps) {
   const pathname = usePathname();
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const [dropdownState, setDropdownState] = useState<{ name: string; path: string } | null>(null);
+  const [mobileState, setMobileState] = useState<{ open: boolean; path: string }>({ open: false, path: pathname });
   const [scrolled, setScrolled] = useState(false);
+
+  const activeDropdown = dropdownState?.path === pathname ? dropdownState.name : null;
+  const setActiveDropdown = (name: string | null) =>
+    setDropdownState(name ? { name, path: pathname } : null);
+  const internalMobileOpen = mobileState.open && mobileState.path === pathname;
+  const setInternalMobileOpen = (open: boolean) => setMobileState({ open, path: pathname });
 
   useEffect(() => {
     const handleScroll = () => {
@@ -26,12 +31,6 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  // Close dropdown on route change
-  useEffect(() => {
-    setActiveDropdown(null);
-    setInternalMobileOpen(false);
-  }, [pathname]);
 
   const handleOpenMenu = () => {
     if (onOpenMobileMenu) {

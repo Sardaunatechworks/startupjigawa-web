@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Eye, EyeOff, Lock, Mail, ArrowRight } from "lucide-react";
+import { adminApi } from "@/lib/api-client";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -24,24 +25,16 @@ function AdminLoginForm() {
     setError(null);
 
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, rememberMe }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setError(data.error || "Invalid email or password.");
-        return;
-      }
-
+      await adminApi.login(email, password, rememberMe);
       router.push(returnTo);
       router.refresh();
     } catch (err) {
       console.error("Login request error:", err);
-      setError("Unable to connect to the authentication server. Please try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to the authentication server. Please try again."
+      );
     } finally {
       setLoading(false);
     }

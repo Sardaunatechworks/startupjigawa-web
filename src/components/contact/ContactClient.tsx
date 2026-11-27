@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { siteConfig } from "@/config/site";
 import { Button } from "@/components/ui/Button";
+import { publicApi } from "@/lib/api-client";
 
 interface ContactClientProps {
   initialSettings?: {
@@ -18,6 +19,7 @@ export function ContactClient({ initialSettings }: ContactClientProps) {
   const [formType, setFormType] = useState<string>("GENERAL");
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const contactSettings = {
     address: initialSettings?.address || siteConfig.contact.address,
@@ -41,19 +43,21 @@ export function ContactClient({ initialSettings }: ContactClientProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg(null);
 
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, type: formType }),
+      await publicApi.submitContact({
+        ...formData,
+        type: formType as "GENERAL" | "PARTNERSHIP" | "PROGRAM" | "MEDIA" | "TECHNOLOGY",
+        consentGiven: true,
       });
-
-      if (res.ok) {
-        setSubmitted(true);
-      }
-    } catch {
       setSubmitted(true);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit your enquiry right now. Please try again or email us directly."
+      );
     } finally {
       setLoading(false);
     }
@@ -104,6 +108,14 @@ export function ContactClient({ initialSettings }: ContactClientProps) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+              >
+                {errorMsg}
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2">
                 What is your enquiry about?

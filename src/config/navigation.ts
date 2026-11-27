@@ -42,6 +42,10 @@ export const mainNavigation: NavItem[] = [
     ],
   },
   {
+    label: "What We Do",
+    href: "/what-we-do",
+  },
+  {
     label: "Programs",
     href: "/programs",
     children: [

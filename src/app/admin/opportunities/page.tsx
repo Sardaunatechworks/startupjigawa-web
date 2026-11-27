@@ -69,42 +69,52 @@ const INITIAL_OPPORTUNITIES: Opportunity[] = [
 ];
 
 export default function AdminOpportunitiesPage() {
-  const [opportunities, setOpportunities] = useState<Opportunity[]>(INITIAL_OPPORTUNITIES);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Real-time fetch from CMS store
-  React.useEffect(() => {
-    async function loadOpportunities() {
-      try {
-        const res = await fetch("/api/cms/opportunities");
-        const json = await res.json();
-        if (json.success && json.data && json.data.length > 0) {
-          setOpportunities(json.data);
-        }
-      } catch (err) {
-        console.error("Failed to load opportunities:", err);
+  const mapOpportunities = (rows: Record<string, unknown>[]): Opportunity[] =>
+    rows.map((o) => ({
+      id: String(o.id),
+      title: String(o.title ?? ""),
+      slug: String(o.slug ?? ""),
+      summary: String(o.summary ?? ""),
+      type: (String(o.type ?? "TRAINING") as OpportunityType),
+      status: (String(o.opportunity_status || o.status || "OPEN") as OpportunityStatus),
+      deadline: String(o.deadline ?? ""),
+      location: o.location ? String(o.location) : null,
+      applicationUrl: o.application_url ? String(o.application_url) : o.applicationUrl ? String(o.applicationUrl) : null,
+      featured: Boolean(o.featured),
+    }));
+
+  const loadOpportunities = React.useCallback(async () => {
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      const json = await adminApi.list<Record<string, unknown>>("opportunities");
+      if (json.data) {
+        setOpportunities(mapOpportunities(json.data));
       }
+    } catch (err) {
+      console.error("Failed to load opportunities:", err);
     }
-    loadOpportunities();
   }, []);
 
-  const syncOpportunitiesToServer = async (newOpps: Opportunity[]) => {
-    setIsSaving(true);
-    try {
-      await fetch("/api/cms/opportunities", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ opportunities: newOpps }),
-      });
-    } catch (err) {
-      console.error("Failed to sync opportunities to live website:", err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  React.useEffect(() => {
+    let cancelled = false;
+    import("@/lib/api-client")
+      .then(({ adminApi }) => adminApi.list<Record<string, unknown>>("opportunities"))
+      .then((json) => {
+        if (!cancelled && json.data) {
+          setOpportunities(mapOpportunities(json.data));
+        }
+      })
+      .catch((err) => console.error("Failed to load opportunities:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // New opportunity form state
   const [formTitle, setFormTitle] = useState("");
@@ -124,55 +134,69 @@ export default function AdminOpportunitiesPage() {
   });
 
   const toggleStatus = async (id: string) => {
-    const updated = opportunities.map((item) => {
-      if (item.id === id) {
-        const nextStatus: Record<OpportunityStatus, OpportunityStatus> = {
-          OPEN: "CLOSED",
-          CLOSED: "UPCOMING",
-          UPCOMING: "OPEN",
-          DRAFT: "OPEN",
-          ARCHIVED: "DRAFT",
-        };
-        return { ...item, status: nextStatus[item.status] || "OPEN" };
-      }
-      return item;
-    });
-    setOpportunities(updated);
-    await syncOpportunitiesToServer(updated);
+    const target = opportunities.find((o) => o.id === id);
+    if (!target) return;
+    const nextStatusMap: Record<OpportunityStatus, OpportunityStatus> = {
+      OPEN: "CLOSED",
+      CLOSED: "UPCOMING",
+      UPCOMING: "OPEN",
+      DRAFT: "OPEN",
+      ARCHIVED: "DRAFT",
+    };
+    const nextStatus = nextStatusMap[target.status] || "OPEN";
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.update("opportunities", id, { opportunity_status: nextStatus });
+      setOpportunities((prev) => prev.map((item) => (item.id === id ? { ...item, status: nextStatus } : item)));
+    } catch (err) {
+      console.error("Failed to update opportunity:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
-
-    const newOpp: Opportunity = {
-      id: `opp-${Date.now()}`,
-      title: formTitle.trim(),
-      slug: formTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      summary: formSummary.trim() || "Applications are now open for this programme in Jigawa.",
-      type: formType,
-      status: "OPEN",
-      deadline: formDeadline || "2026-12-31",
-      location: formLocation,
-      applicationUrl: formUrl || "https://forms.gle/startupjigawa",
-      featured: false,
-    };
-
-    const updated = [newOpp, ...opportunities];
-    setOpportunities(updated);
-    setFormTitle("");
-    setFormSummary("");
-    setFormUrl("");
-    setFormImage("");
-    setIsModalOpen(false);
-    await syncOpportunitiesToServer(updated);
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.create("opportunities", {
+        title: formTitle.trim(),
+        summary: formSummary.trim() || "Applications are now open for this programme in Jigawa.",
+        type: formType,
+        opportunity_status: "OPEN",
+        editorial_status: "DRAFT",
+        deadline: formDeadline || null,
+        location: formLocation,
+        application_url: formUrl || null,
+      });
+      setFormTitle("");
+      setFormSummary("");
+      setFormUrl("");
+      setFormImage("");
+      setIsModalOpen(false);
+      await loadOpportunities();
+    } catch (err) {
+      console.error("Failed to create opportunity:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("Are you sure you want to remove this opportunity notice?")) {
-      const updated = opportunities.filter((o) => o.id !== id);
-      setOpportunities(updated);
-      await syncOpportunitiesToServer(updated);
+    if (confirm("Are you sure you want to archive this opportunity notice?")) {
+      setIsSaving(true);
+      try {
+        const { adminApi } = await import("@/lib/api-client");
+        await adminApi.archive("opportunities", id);
+        setOpportunities((prev) => prev.filter((o) => o.id !== id));
+      } catch (err) {
+        console.error("Failed to archive opportunity:", err);
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 

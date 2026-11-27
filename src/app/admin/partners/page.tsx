@@ -79,7 +79,7 @@ const INITIAL_PARTNERS: Partner[] = [
 ];
 
 export default function AdminPartnersPage() {
-  const [partners, setPartners] = useState<Partner[]>(INITIAL_PARTNERS);
+  const [partners, setPartners] = useState<Partner[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -91,36 +91,45 @@ export default function AdminPartnersPage() {
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
 
-  // Real-time fetch from CMS store
-  React.useEffect(() => {
-    async function loadPartners() {
-      try {
-        const res = await fetch("/api/cms/partners");
-        const json = await res.json();
-        if (json.success && json.data) {
-          setPartners(json.data);
-        }
-      } catch (err) {
-        console.error("Failed to load partners:", err);
+  const mapPartners = (rows: Record<string, unknown>[]): Partner[] =>
+    rows.map((p) => ({
+      id: String(p.id),
+      name: String(p.name ?? ""),
+      slug: String(p.slug ?? ""),
+      category: String(p.category ?? ""),
+      publicRelationshipLabel: String(p.public_relationship_label ?? p.publicRelationshipLabel ?? ""),
+      websiteUrl: p.website_url ? String(p.website_url) : p.websiteUrl ? String(p.websiteUrl) : null,
+      logoUrl: p.logo_url ? String(p.logo_url) : p.logoUrl ? String(p.logoUrl) : null,
+      publicVisibility: Boolean(p.public_visibility ?? p.publicVisibility),
+      featured: Boolean(p.featured),
+    }));
+
+  const loadPartners = React.useCallback(async () => {
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      const json = await adminApi.list<Record<string, unknown>>("partners");
+      if (json.data) {
+        setPartners(mapPartners(json.data));
       }
+    } catch (err) {
+      console.error("Failed to load partners:", err);
     }
-    loadPartners();
   }, []);
 
-  const syncPartnersToServer = async (newPartners: Partner[]) => {
-    setIsSaving(true);
-    try {
-      await fetch("/api/cms/partners", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ partners: newPartners }),
-      });
-    } catch (err) {
-      console.error("Failed to sync partners to live website:", err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  React.useEffect(() => {
+    let cancelled = false;
+    import("@/lib/api-client")
+      .then(({ adminApi }) => adminApi.list<Record<string, unknown>>("partners"))
+      .then((json) => {
+        if (!cancelled && json.data) {
+          setPartners(mapPartners(json.data));
+        }
+      })
+      .catch((err) => console.error("Failed to load partners:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filteredPartners = partners.filter((p) =>
     p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -129,44 +138,62 @@ export default function AdminPartnersPage() {
   );
 
   const toggleVisibility = async (id: string) => {
-    const updated = partners.map((p) =>
-      p.id === id ? { ...p, publicVisibility: !p.publicVisibility } : p
-    );
-    setPartners(updated);
-    await syncPartnersToServer(updated);
+    const target = partners.find((p) => p.id === id);
+    if (!target) return;
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.update("partners", id, { public_visibility: !target.publicVisibility });
+      setPartners((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, publicVisibility: !p.publicVisibility } : p))
+      );
+    } catch (err) {
+      console.error("Failed to update partner visibility:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleAddPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-
-    const newPartner: Partner = {
-      id: `prt-${Date.now()}`,
-      name: name.trim(),
-      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      category,
-      publicRelationshipLabel: relationship.trim() || "Strategic Partner",
-      websiteUrl: websiteUrl.trim() || null,
-      logoUrl: logoUrl.trim() || null,
-      publicVisibility: true,
-      featured: true,
-    };
-
-    const updated = [...partners, newPartner];
-    setPartners(updated);
-    setName("");
-    setRelationship("");
-    setWebsiteUrl("");
-    setLogoUrl("");
-    setIsModalOpen(false);
-    await syncPartnersToServer(updated);
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.create("partners", {
+        name: name.trim(),
+        category,
+        public_relationship_label: relationship.trim() || "Strategic Partner",
+        website_url: websiteUrl.trim() || null,
+        logo_url: logoUrl.trim() || null,
+        public_visibility: false,
+        editorial_status: "DRAFT",
+      });
+      setName("");
+      setRelationship("");
+      setWebsiteUrl("");
+      setLogoUrl("");
+      setIsModalOpen(false);
+      await loadPartners();
+    } catch (err) {
+      console.error("Failed to create partner:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("Remove this partner organisation from the directory?")) {
-      const updated = partners.filter((p) => p.id !== id);
-      setPartners(updated);
-      await syncPartnersToServer(updated);
+    if (confirm("Archive this partner organisation?")) {
+      setIsSaving(true);
+      try {
+        const { adminApi } = await import("@/lib/api-client");
+        await adminApi.archive("partners", id);
+        setPartners((prev) => prev.filter((p) => p.id !== id));
+      } catch (err) {
+        console.error("Failed to archive partner:", err);
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 

@@ -75,6 +75,23 @@ body {
   background: #94a3b8;
 }
 
+/* Accessibility: Visible keyboard focus & reduced motion */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Smooth ambient background motion for hero */
 @keyframes kenburns {
   0% {

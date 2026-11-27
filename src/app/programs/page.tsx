@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { Metadata } from "next";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -15,8 +16,14 @@ export const metadata: Metadata = {
     "Explore Startup Jigawa's digital skills diploma pathways, national talent programs, and civic innovation fellowships.",
 };
 
-export default async function ProgramsPage() {
-  const programs = await getAllPrograms();
+export default async function ProgramsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string }>;
+}) {
+  const { category } = await searchParams;
+  const activeCategory = category || "All Programs";
+  const allPrograms = await getAllPrograms();
 
   const categories = [
     "All Programs",
@@ -26,6 +33,13 @@ export default async function ProgramsPage() {
     "National Initiatives (3MTT/NJFP)",
     "Women in Tech & Rural Inclusion",
   ];
+
+  const programs =
+    activeCategory === "All Programs"
+      ? allPrograms
+      : allPrograms.filter((p) =>
+          p.category.toLowerCase().includes(activeCategory.toLowerCase().split(" ")[0])
+        );
 
   return (
     <PublicLayout>
@@ -40,18 +54,26 @@ export default async function ProgramsPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Category filter pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 border-b border-slate-200">
-            {categories.map((cat, idx) => (
-              <button
-                key={cat}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  idx === 0
-                    ? "bg-[#265728] text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+            {categories.map((cat) => {
+              const isActive = activeCategory === cat;
+              const href =
+                cat === "All Programs"
+                  ? "/programs"
+                  : `/programs?category=${encodeURIComponent(cat)}`;
+              return (
+                <Link
+                  key={cat}
+                  href={href}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    isActive
+                      ? "bg-[#265728] text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {cat}
+                </Link>
+              );
+            })}
           </div>
 
           {programs.length > 0 ? (

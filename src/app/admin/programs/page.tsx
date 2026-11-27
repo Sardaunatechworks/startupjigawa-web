@@ -68,49 +68,46 @@ export default function AdminProgramsPage({
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [showAddModal, setShowAddModal] = useState(false);
 
-  const [programsList, setProgramsList] = useState<ProgramItem[]>(INITIAL_PROGRAMS);
+  const [programsList, setProgramsList] = useState<ProgramItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Real-time fetch from CMS store
-  React.useEffect(() => {
-    async function loadPrograms() {
-      try {
-        const res = await fetch("/api/cms/programs");
-        const json = await res.json();
-        if (json.success && json.data && json.data.length > 0) {
-          // Map to ProgramItem structure if needed
-          const mapped: ProgramItem[] = json.data.map((p: any) => ({
-            id: p.id,
-            title: p.title,
-            category: p.category,
-            status: p.status || "OPEN",
-            enrolled: p.enrolled || 0,
-            capacity: p.capacity || 100,
-            deadline: p.deadline || "Open Intake",
-          }));
-          setProgramsList(mapped);
-        }
-      } catch (err) {
-        console.error("Failed to load programs:", err);
+  const mapPrograms = (rows: Record<string, unknown>[]): ProgramItem[] =>
+    rows.map((p) => ({
+      id: String(p.id),
+      title: String(p.title ?? ""),
+      category: String(p.category ?? ""),
+      status: (String(p.program_status || p.status || "OPEN") as ProgramItem["status"]),
+      enrolled: Number(p.enrolled || 0),
+      capacity: Number(p.capacity || 100),
+      deadline: String(p.deadline || "Open Intake"),
+    }));
+
+  const loadPrograms = React.useCallback(async () => {
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      const json = await adminApi.list<Record<string, unknown>>("programs");
+      if (json.data) {
+        setProgramsList(mapPrograms(json.data));
       }
+    } catch (err) {
+      console.error("Failed to load programs:", err);
     }
-    loadPrograms();
   }, []);
 
-  const syncProgramsToServer = async (newPrograms: ProgramItem[]) => {
-    setIsSaving(true);
-    try {
-      await fetch("/api/cms/programs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ programs: newPrograms }),
-      });
-    } catch (err) {
-      console.error("Failed to sync programs to live website:", err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  React.useEffect(() => {
+    let cancelled = false;
+    import("@/lib/api-client")
+      .then(({ adminApi }) => adminApi.list<Record<string, unknown>>("programs"))
+      .then((json) => {
+        if (!cancelled && json.data) {
+          setProgramsList(mapPrograms(json.data));
+        }
+      })
+      .catch((err) => console.error("Failed to load programs:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // New program form state
   const [newTitle, setNewTitle] = useState("");
@@ -122,45 +119,58 @@ export default function AdminProgramsPage({
   const handleAddProgram = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-
-    const newProg: ProgramItem = {
-      id: `prog-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      status: "OPEN",
-      enrolled: 0,
-      capacity: parseInt(newCapacity) || 100,
-      deadline: newDeadline,
-    };
-
-    const updated = [newProg, ...programsList];
-    setProgramsList(updated);
-    setNewTitle("");
-    setNewCoverImage("");
-    setShowAddModal(false);
-    await syncProgramsToServer(updated);
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.create("programs", {
+        title: newTitle.trim(),
+        summary: `${newCategory} programme in Jigawa State.`,
+        category: newCategory,
+        program_status: "OPEN",
+        editorial_status: "DRAFT",
+        deadline: newDeadline || null,
+        cover_image_url: newCoverImage || null,
+      });
+      setNewTitle("");
+      setNewCoverImage("");
+      setShowAddModal(false);
+      await loadPrograms();
+    } catch (err) {
+      console.error("Failed to create program:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleToggleStatus = async (id: string) => {
-    const updated = programsList.map((p) => {
-      if (p.id !== id) return p;
-      const nextStatus =
-        p.status === "OPEN"
-          ? ("ONGOING" as const)
-          : p.status === "ONGOING"
-          ? ("CLOSED" as const)
-          : ("OPEN" as const);
-      return { ...p, status: nextStatus };
-    });
-    setProgramsList(updated);
-    await syncProgramsToServer(updated);
+    const p = programsList.find((item) => item.id === id);
+    if (!p) return;
+    const nextStatus =
+      p.status === "OPEN" ? "ONGOING" : p.status === "ONGOING" ? "CLOSED" : "OPEN";
+    setIsSaving(true);
+    try {
+      const { adminApi } = await import("@/lib/api-client");
+      await adminApi.update("programs", id, { program_status: nextStatus });
+      setProgramsList((prev) => prev.map((item) => (item.id === id ? { ...item, status: nextStatus } : item)));
+    } catch (err) {
+      console.error("Failed to update program:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDeleteProgram = async (id: string) => {
-    if (confirm("Are you sure you want to remove this programme?")) {
-      const updated = programsList.filter((p) => p.id !== id);
-      setProgramsList(updated);
-      await syncProgramsToServer(updated);
+    if (confirm("Are you sure you want to archive this programme?")) {
+      setIsSaving(true);
+      try {
+        const { adminApi } = await import("@/lib/api-client");
+        await adminApi.archive("programs", id);
+        setProgramsList((prev) => prev.filter((p) => p.id !== id));
+      } catch (err) {
+        console.error("Failed to archive program:", err);
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 

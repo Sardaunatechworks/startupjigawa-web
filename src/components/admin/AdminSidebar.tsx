@@ -14,15 +14,19 @@ import {
   Settings,
   ExternalLink,
   LogOut,
+  FileText,
+  ShieldCheck,
 } from "lucide-react";
 
 const navigation = [
   { name: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
+  { name: "Editorial Hub", href: "/admin/editorial", icon: FileText },
   { name: "Programmes", href: "/admin/programs", icon: GraduationCap },
   { name: "Opportunities", href: "/admin/opportunities", icon: Briefcase },
   { name: "Inquiries & Inbox", href: "/admin/inquiries", icon: Mail },
   { name: "Team Members", href: "/admin/team", icon: Users },
   { name: "Partners", href: "/admin/partners", icon: Handshake },
+  { name: "Users & Audit", href: "/admin/security", icon: ShieldCheck },
   { name: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
@@ -119,8 +123,9 @@ export function AdminSidebar({ mobileOpen, onCloseMobile }: AdminSidebarProps) {
           <button
             type="button"
             onClick={async () => {
+              const { adminApi } = await import("@/lib/api-client");
               try {
-                await fetch("/api/auth/logout", { method: "POST" });
+                await adminApi.logout();
               } finally {
                 window.location.href = "/admin/login";
               }

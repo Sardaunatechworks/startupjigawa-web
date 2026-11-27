@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AdminSidebar } from "./AdminSidebar";
+import { adminApi } from "@/lib/api-client";
 
 export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -12,26 +13,18 @@ export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (pathname === "/admin/login") {
-      setCheckingAuth(false);
       return;
     }
 
-    // Verify session
     let isMounted = true;
-    fetch("/api/auth/session")
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error("Unauthenticated");
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (isMounted) {
-          if (!data.authenticated) {
-            router.replace(`/admin/login?from=${encodeURIComponent(pathname)}`);
-          } else {
-            setCheckingAuth(false);
-          }
+    adminApi
+      .restoreSession()
+      .then((user) => {
+        if (!isMounted) return;
+        if (!user) {
+          router.replace(`/admin/login?from=${encodeURIComponent(pathname)}`);
+        } else {
+          setCheckingAuth(false);
         }
       })
       .catch(() => {

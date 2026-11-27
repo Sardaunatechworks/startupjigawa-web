@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Program } from "@/types";
+import { adminApi } from "@/lib/api-client";
 
 interface AdminDashboardPageProps {
   onOpenMobileMenu?: () => void;
@@ -22,19 +23,21 @@ interface AdminDashboardPageProps {
 
 interface InquiryItem {
   id: string;
-  sender: string;
+  sender?: string;
+  name?: string;
   org?: string;
+  organization?: string;
   email: string;
   type: string;
   subject: string;
-  date: string;
-  status: "NEW" | "REPLIED";
+  date?: string;
+  created_at?: string;
+  status: "NEW" | "IN_REVIEW" | "REPLIED" | "ARCHIVED";
 }
 
 export default function AdminDashboardPage({
   onOpenMobileMenu,
 }: AdminDashboardPageProps) {
-  // Real data state - no hardcoded mock inquiries
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,18 +46,15 @@ export default function AdminDashboardPage({
     async function loadData() {
       try {
         const [programsRes, inqRes] = await Promise.all([
-          fetch("/api/cms/programs"),
-          fetch("/api/cms/inquiries"),
+          adminApi.list<Program>("programs"),
+          adminApi.listInquiries(),
         ]);
 
-        const programsJson = await programsRes.json();
-        if (programsJson.success && programsJson.data) {
-          setPrograms(programsJson.data);
+        if (programsRes.data) {
+          setPrograms(programsRes.data);
         }
-
-        const inqJson = await inqRes.json();
-        if (inqJson.success && inqJson.data) {
-          setInquiries(inqJson.data);
+        if (inqRes.data) {
+          setInquiries(inqRes.data as unknown as InquiryItem[]);
         }
       } catch (err) {
         console.error("Error loading dashboard data:", err);

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { UploadCloud, X, Loader2, Image as ImageIcon } from "lucide-react";
+import { UploadCloud, X, Loader2 } from "lucide-react";
+import { adminApi } from "@/lib/api-client";
 
 interface ImageUploadProps {
   value?: string | null;
@@ -23,14 +24,12 @@ export function ImageUpload({
   aspectRatio = "square",
 }: ImageUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
-  const [preview, setPreview] = useState<string | null>(value || null);
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync if external value changes
-  React.useEffect(() => {
-    setPreview(value || null);
-  }, [value]);
+  const preview = localPreview ?? (value || null);
+  const setPreview = setLocalPreview;
 
   const handleFile = async (file: File) => {
     setError(null);
@@ -53,27 +52,15 @@ export function ImageUpload({
     setIsUploading(true);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", folder);
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Upload failed");
+      const res = await adminApi.uploadMedia(file, folder);
+      if (!res.data?.url) {
+        throw new Error(res.message || "Upload failed");
       }
-
-      onChange(data.url);
-      setPreview(data.url);
-    } catch (err: any) {
+      onChange(res.data.url);
+      setPreview(res.data.url);
+    } catch (err: unknown) {
       console.error("Upload failed:", err);
-      setError(err.message || "Failed to upload image. Please try again.");
-      // If error, rollback preview if no initial value
+      setError(err instanceof Error ? err.message : "Failed to upload image. Please try again.");
       if (!value) setPreview(null);
     } finally {
       setIsUploading(false);

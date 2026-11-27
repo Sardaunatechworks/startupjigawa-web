@@ -7,6 +7,9 @@ import { FeaturedProductsSection } from "@/components/home/FeaturedProductsSecti
 import { CommunityToPolicy } from "@/components/home/CommunityToPolicy";
 import { getProducts } from "@/lib/data";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: "Innovation & Labs | Civic Tech, Research & Products",
   description:
